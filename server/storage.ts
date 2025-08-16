@@ -1,216 +1,274 @@
 import {
-  users,
-  teams,
-  matches,
-  newsArticles,
-  videoContent,
-  watchHistory,
-  bookmarks,
-  type User,
+  User,
+  Team,
+  Match,
+  NewsArticle,
+  VideoContent,
+  WatchHistory,
+  Bookmark,
+  AdminSettings,
+  type IUser,
   type UpsertUser,
-  type Team,
+  type TeamType,
   type InsertTeam,
-  type Match,
+  type MatchType,
   type InsertMatch,
-  type NewsArticle,
+  type NewsArticleType,
   type InsertNewsArticle,
-  type VideoContent,
+  type VideoContentType,
   type InsertVideoContent,
-  type WatchHistory,
+  type WatchHistoryType,
   type InsertWatchHistory,
-  type Bookmark,
+  type BookmarkType,
   type InsertBookmark,
+  type IAdminSettings,
 } from "@shared/schema";
-import { db } from "./db";
-import { eq, desc, and, or } from "drizzle-orm";
 
 export interface IStorage {
-  // User operations (required for Replit Auth)
-  getUser(id: string): Promise<User | undefined>;
-  upsertUser(user: UpsertUser): Promise<User>;
+  // User operations
+  getUser(id: string): Promise<IUser | null>;
+  getUserByEmail(email: string): Promise<IUser | null>;
+  getUserByGoogleId(googleId: string): Promise<IUser | null>;
+  createUser(user: UpsertUser): Promise<IUser>;
+  updateUser(id: string, user: Partial<UpsertUser>): Promise<IUser | null>;
+  upsertUser(user: UpsertUser): Promise<IUser>;
   
   // Team operations
-  getTeams(): Promise<Team[]>;
-  getTeam(id: string): Promise<Team | undefined>;
-  createTeam(team: InsertTeam): Promise<Team>;
+  getTeams(): Promise<TeamType[]>;
+  getTeam(id: string): Promise<TeamType | null>;
+  createTeam(team: InsertTeam): Promise<TeamType>;
+  updateTeam(id: string, team: Partial<InsertTeam>): Promise<TeamType | null>;
+  deleteTeam(id: string): Promise<void>;
   
   // Match operations
-  getMatches(): Promise<Match[]>;
-  getLiveMatches(): Promise<Match[]>;
-  getUpcomingMatches(): Promise<Match[]>;
-  getRecentMatches(): Promise<Match[]>;
-  getMatch(id: string): Promise<Match | undefined>;
-  createMatch(match: InsertMatch): Promise<Match>;
-  updateMatch(id: string, match: Partial<InsertMatch>): Promise<Match>;
+  getMatches(): Promise<MatchType[]>;
+  getLiveMatches(): Promise<MatchType[]>;
+  getUpcomingMatches(): Promise<MatchType[]>;
+  getRecentMatches(): Promise<MatchType[]>;
+  getMatch(id: string): Promise<MatchType | null>;
+  createMatch(match: InsertMatch): Promise<MatchType>;
+  updateMatch(id: string, match: Partial<InsertMatch>): Promise<MatchType | null>;
+  deleteMatch(id: string): Promise<void>;
   
   // News operations
-  getNewsArticles(): Promise<NewsArticle[]>;
-  getNewsArticlesByCategory(category: string): Promise<NewsArticle[]>;
-  getNewsArticle(id: string): Promise<NewsArticle | undefined>;
-  createNewsArticle(article: InsertNewsArticle): Promise<NewsArticle>;
+  getNewsArticles(): Promise<NewsArticleType[]>;
+  getNewsArticlesByCategory(category: string): Promise<NewsArticleType[]>;
+  getNewsArticle(id: string): Promise<NewsArticleType | null>;
+  createNewsArticle(article: InsertNewsArticle): Promise<NewsArticleType>;
+  updateNewsArticle(id: string, article: Partial<InsertNewsArticle>): Promise<NewsArticleType | null>;
+  deleteNewsArticle(id: string): Promise<void>;
   
   // Video content operations
-  getVideoContent(): Promise<VideoContent[]>;
-  getVideoContentByType(type: string): Promise<VideoContent[]>;
-  getVideoContentByMatch(matchId: string): Promise<VideoContent[]>;
-  getVideoContent(id: string): Promise<VideoContent | undefined>;
-  createVideoContent(video: InsertVideoContent): Promise<VideoContent>;
+  getVideoContent(): Promise<VideoContentType[]>;
+  getVideoContentByType(type: string): Promise<VideoContentType[]>;
+  getVideoContentByMatch(matchId: string): Promise<VideoContentType[]>;
+  getVideoById(id: string): Promise<VideoContentType | null>;
+  createVideoContent(video: InsertVideoContent): Promise<VideoContentType>;
+  updateVideoContent(id: string, video: Partial<InsertVideoContent>): Promise<VideoContentType | null>;
+  deleteVideoContent(id: string): Promise<void>;
   
   // User activity operations
-  getUserWatchHistory(userId: string): Promise<WatchHistory[]>;
-  addToWatchHistory(history: InsertWatchHistory): Promise<WatchHistory>;
-  getUserBookmarks(userId: string): Promise<Bookmark[]>;
-  addBookmark(bookmark: InsertBookmark): Promise<Bookmark>;
+  getUserWatchHistory(userId: string): Promise<WatchHistoryType[]>;
+  addToWatchHistory(history: InsertWatchHistory): Promise<WatchHistoryType>;
+  getUserBookmarks(userId: string): Promise<BookmarkType[]>;
+  addBookmark(bookmark: InsertBookmark): Promise<BookmarkType>;
   removeBookmark(userId: string, contentId: string): Promise<void>;
+  
+  // Admin operations
+  getAdminSettings(): Promise<IAdminSettings | null>;
+  updateAdminSettings(settings: Partial<IAdminSettings>): Promise<IAdminSettings>;
 }
 
 export class DatabaseStorage implements IStorage {
   // User operations
-  async getUser(id: string): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.id, id));
-    return user;
+  async getUser(id: string): Promise<IUser | null> {
+    return await User.findById(id);
   }
 
-  async upsertUser(userData: UpsertUser): Promise<User> {
-    const [user] = await db
-      .insert(users)
-      .values(userData)
-      .onConflictDoUpdate({
-        target: users.id,
-        set: {
-          ...userData,
-          updatedAt: new Date(),
-        },
-      })
-      .returning();
-    return user;
+  async getUserByEmail(email: string): Promise<IUser | null> {
+    return await User.findOne({ email });
+  }
+
+  async getUserByGoogleId(googleId: string): Promise<IUser | null> {
+    return await User.findOne({ googleId });
+  }
+
+  async createUser(userData: UpsertUser): Promise<IUser> {
+    const user = new User(userData);
+    return await user.save();
+  }
+
+  async updateUser(id: string, userData: Partial<UpsertUser>): Promise<IUser | null> {
+    return await User.findByIdAndUpdate(id, userData, { new: true });
+  }
+
+  async upsertUser(userData: UpsertUser): Promise<IUser> {
+    if (userData.email) {
+      const existingUser = await User.findOne({ email: userData.email });
+      if (existingUser) {
+        Object.assign(existingUser, userData);
+        return await existingUser.save();
+      }
+    }
+    const user = new User(userData);
+    return await user.save();
   }
 
   // Team operations
-  async getTeams(): Promise<Team[]> {
-    return await db.select().from(teams);
+  async getTeams(): Promise<TeamType[]> {
+    return await Team.find().sort({ createdAt: -1 });
   }
 
-  async getTeam(id: string): Promise<Team | undefined> {
-    const [team] = await db.select().from(teams).where(eq(teams.id, id));
-    return team;
+  async getTeam(id: string): Promise<TeamType | null> {
+    return await Team.findById(id);
   }
 
-  async createTeam(team: InsertTeam): Promise<Team> {
-    const [newTeam] = await db.insert(teams).values(team).returning();
-    return newTeam;
+  async createTeam(teamData: InsertTeam): Promise<TeamType> {
+    const team = new Team(teamData);
+    return await team.save();
+  }
+
+  async updateTeam(id: string, teamData: Partial<InsertTeam>): Promise<TeamType | null> {
+    return await Team.findByIdAndUpdate(id, teamData, { new: true });
+  }
+
+  async deleteTeam(id: string): Promise<void> {
+    await Team.findByIdAndDelete(id);
   }
 
   // Match operations
-  async getMatches(): Promise<Match[]> {
-    return await db.select().from(matches).orderBy(desc(matches.matchDate));
+  async getMatches(): Promise<MatchType[]> {
+    return await Match.find().sort({ matchDate: -1 });
   }
 
-  async getLiveMatches(): Promise<Match[]> {
-    return await db.select().from(matches).where(eq(matches.isLive, true));
+  async getLiveMatches(): Promise<MatchType[]> {
+    return await Match.find({ isLive: true });
   }
 
-  async getUpcomingMatches(): Promise<Match[]> {
-    return await db.select().from(matches).where(eq(matches.status, 'scheduled')).orderBy(matches.matchDate);
+  async getUpcomingMatches(): Promise<MatchType[]> {
+    return await Match.find({ status: 'scheduled' }).sort({ matchDate: 1 });
   }
 
-  async getRecentMatches(): Promise<Match[]> {
-    return await db.select().from(matches).where(eq(matches.status, 'finished')).orderBy(desc(matches.matchDate)).limit(10);
+  async getRecentMatches(): Promise<MatchType[]> {
+    return await Match.find({ status: 'finished' })
+      .sort({ matchDate: -1 })
+      .limit(10);
   }
 
-  async getMatch(id: string): Promise<Match | undefined> {
-    const [match] = await db.select().from(matches).where(eq(matches.id, id));
-    return match;
+  async getMatch(id: string): Promise<MatchType | null> {
+    return await Match.findById(id);
   }
 
-  async createMatch(match: InsertMatch): Promise<Match> {
-    const [newMatch] = await db.insert(matches).values(match).returning();
-    return newMatch;
+  async createMatch(matchData: InsertMatch): Promise<MatchType> {
+    const match = new Match(matchData);
+    return await match.save();
   }
 
-  async updateMatch(id: string, matchData: Partial<InsertMatch>): Promise<Match> {
-    const [updatedMatch] = await db
-      .update(matches)
-      .set(matchData)
-      .where(eq(matches.id, id))
-      .returning();
-    return updatedMatch;
+  async updateMatch(id: string, matchData: Partial<InsertMatch>): Promise<MatchType | null> {
+    return await Match.findByIdAndUpdate(id, matchData, { new: true });
+  }
+
+  async deleteMatch(id: string): Promise<void> {
+    await Match.findByIdAndDelete(id);
   }
 
   // News operations
-  async getNewsArticles(): Promise<NewsArticle[]> {
-    return await db.select().from(newsArticles).orderBy(desc(newsArticles.publishedAt));
+  async getNewsArticles(): Promise<NewsArticleType[]> {
+    return await NewsArticle.find().sort({ publishedAt: -1 });
   }
 
-  async getNewsArticlesByCategory(category: string): Promise<NewsArticle[]> {
-    return await db.select().from(newsArticles)
-      .where(eq(newsArticles.category, category))
-      .orderBy(desc(newsArticles.publishedAt));
+  async getNewsArticlesByCategory(category: string): Promise<NewsArticleType[]> {
+    return await NewsArticle.find({ category }).sort({ publishedAt: -1 });
   }
 
-  async getNewsArticle(id: string): Promise<NewsArticle | undefined> {
-    const [article] = await db.select().from(newsArticles).where(eq(newsArticles.id, id));
-    return article;
+  async getNewsArticle(id: string): Promise<NewsArticleType | null> {
+    return await NewsArticle.findById(id);
   }
 
-  async createNewsArticle(article: InsertNewsArticle): Promise<NewsArticle> {
-    const [newArticle] = await db.insert(newsArticles).values(article).returning();
-    return newArticle;
+  async createNewsArticle(articleData: InsertNewsArticle): Promise<NewsArticleType> {
+    const article = new NewsArticle(articleData);
+    return await article.save();
+  }
+
+  async updateNewsArticle(id: string, articleData: Partial<InsertNewsArticle>): Promise<NewsArticleType | null> {
+    return await NewsArticle.findByIdAndUpdate(id, articleData, { new: true });
+  }
+
+  async deleteNewsArticle(id: string): Promise<void> {
+    await NewsArticle.findByIdAndDelete(id);
   }
 
   // Video content operations
-  async getVideoContent(): Promise<VideoContent[]> {
-    return await db.select().from(videoContent).orderBy(desc(videoContent.publishedAt));
+  async getVideoContent(): Promise<VideoContentType[]> {
+    return await VideoContent.find().sort({ publishedAt: -1 });
   }
 
-  async getVideoContentByType(type: string): Promise<VideoContent[]> {
-    return await db.select().from(videoContent)
-      .where(eq(videoContent.type, type))
-      .orderBy(desc(videoContent.publishedAt));
+  async getVideoContentByType(type: string): Promise<VideoContentType[]> {
+    return await VideoContent.find({ type }).sort({ publishedAt: -1 });
   }
 
-  async getVideoContentByMatch(matchId: string): Promise<VideoContent[]> {
-    return await db.select().from(videoContent)
-      .where(eq(videoContent.matchId, matchId))
-      .orderBy(desc(videoContent.publishedAt));
+  async getVideoContentByMatch(matchId: string): Promise<VideoContentType[]> {
+    return await VideoContent.find({ matchId }).sort({ publishedAt: -1 });
   }
 
-  async getVideoContent(id: string): Promise<VideoContent | undefined> {
-    const [video] = await db.select().from(videoContent).where(eq(videoContent.id, id));
-    return video;
+  async getVideoById(id: string): Promise<VideoContentType | null> {
+    return await VideoContent.findById(id);
   }
 
-  async createVideoContent(video: InsertVideoContent): Promise<VideoContent> {
-    const [newVideo] = await db.insert(videoContent).values(video).returning();
-    return newVideo;
+  async createVideoContent(videoData: InsertVideoContent): Promise<VideoContentType> {
+    const video = new VideoContent(videoData);
+    return await video.save();
+  }
+
+  async updateVideoContent(id: string, videoData: Partial<InsertVideoContent>): Promise<VideoContentType | null> {
+    return await VideoContent.findByIdAndUpdate(id, videoData, { new: true });
+  }
+
+  async deleteVideoContent(id: string): Promise<void> {
+    await VideoContent.findByIdAndDelete(id);
   }
 
   // User activity operations
-  async getUserWatchHistory(userId: string): Promise<WatchHistory[]> {
-    return await db.select().from(watchHistory)
-      .where(eq(watchHistory.userId, userId))
-      .orderBy(desc(watchHistory.watchedAt));
+  async getUserWatchHistory(userId: string): Promise<WatchHistoryType[]> {
+    return await WatchHistory.find({ userId }).sort({ watchedAt: -1 });
   }
 
-  async addToWatchHistory(history: InsertWatchHistory): Promise<WatchHistory> {
-    const [newHistory] = await db.insert(watchHistory).values(history).returning();
-    return newHistory;
+  async addToWatchHistory(historyData: InsertWatchHistory): Promise<WatchHistoryType> {
+    const history = new WatchHistory(historyData);
+    return await history.save();
   }
 
-  async getUserBookmarks(userId: string): Promise<Bookmark[]> {
-    return await db.select().from(bookmarks)
-      .where(eq(bookmarks.userId, userId))
-      .orderBy(desc(bookmarks.createdAt));
+  async getUserBookmarks(userId: string): Promise<BookmarkType[]> {
+    return await Bookmark.find({ userId }).sort({ createdAt: -1 });
   }
 
-  async addBookmark(bookmark: InsertBookmark): Promise<Bookmark> {
-    const [newBookmark] = await db.insert(bookmarks).values(bookmark).returning();
-    return newBookmark;
+  async addBookmark(bookmarkData: InsertBookmark): Promise<BookmarkType> {
+    const bookmark = new Bookmark(bookmarkData);
+    return await bookmark.save();
   }
 
   async removeBookmark(userId: string, contentId: string): Promise<void> {
-    await db.delete(bookmarks)
-      .where(and(eq(bookmarks.userId, userId), eq(bookmarks.contentId, contentId)));
+    await Bookmark.findOneAndDelete({ userId, contentId });
+  }
+
+  // Admin operations
+  async getAdminSettings(): Promise<IAdminSettings | null> {
+    let settings = await AdminSettings.findOne();
+    if (!settings) {
+      settings = new AdminSettings({});
+      await settings.save();
+    }
+    return settings;
+  }
+
+  async updateAdminSettings(settingsData: Partial<IAdminSettings>): Promise<IAdminSettings> {
+    let settings = await AdminSettings.findOne();
+    if (!settings) {
+      settings = new AdminSettings(settingsData);
+    } else {
+      Object.assign(settings, settingsData);
+    }
+    return await settings.save();
   }
 }
 

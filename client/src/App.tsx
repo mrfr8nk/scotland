@@ -10,6 +10,7 @@ import Live from "@/pages/live";
 import Replays from "@/pages/replays";
 import News from "@/pages/news";
 import Profile from "@/pages/profile";
+import Admin from "@/pages/admin";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -26,6 +27,7 @@ function Router() {
           <Route path="/replays" component={Replays} />
           <Route path="/news" component={News} />
           <Route path="/profile" component={Profile} />
+          <Route path="/admin" component={Admin} />
         </>
       )}
       <Route component={NotFound} />

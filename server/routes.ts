@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { setupAuth, isAuthenticated } from "./replitAuth";
+import { setupAuth, requireAuth, requireAdmin } from "./auth";
 import { 
   insertTeamSchema,
   insertMatchSchema,
@@ -15,16 +15,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Auth middleware
   await setupAuth(app);
 
-  // Auth routes
-  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.user.claims.sub;
-      const user = await storage.getUser(userId);
-      res.json(user);
-    } catch (error) {
-      console.error("Error fetching user:", error);
-      res.status(500).json({ message: "Failed to fetch user" });
-    }
+  // Public routes (no auth required)
+  app.get('/api/health', (req, res) => {
+    res.json({ status: 'OK', timestamp: new Date().toISOString() });
   });
 
   // Team routes
@@ -142,9 +135,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // User activity routes (protected)
-  app.get('/api/user/watch-history', isAuthenticated, async (req: any, res) => {
+  app.get('/api/user/watch-history', requireAuth, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user._id;
       const history = await storage.getUserWatchHistory(userId);
       res.json(history);
     } catch (error) {
@@ -153,9 +146,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/user/watch-history', isAuthenticated, async (req: any, res) => {
+  app.post('/api/user/watch-history', requireAuth, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user._id;
       const historyData = { ...req.body, userId };
       const validatedData = insertWatchHistorySchema.parse(historyData);
       const history = await storage.addToWatchHistory(validatedData);
@@ -166,9 +159,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/user/bookmarks', isAuthenticated, async (req: any, res) => {
+  app.get('/api/user/bookmarks', requireAuth, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user._id;
       const bookmarks = await storage.getUserBookmarks(userId);
       res.json(bookmarks);
     } catch (error) {
@@ -177,9 +170,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/user/bookmarks', isAuthenticated, async (req: any, res) => {
+  app.post('/api/user/bookmarks', requireAuth, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user._id;
       const bookmarkData = { ...req.body, userId };
       const validatedData = insertBookmarkSchema.parse(bookmarkData);
       const bookmark = await storage.addBookmark(validatedData);
@@ -190,15 +183,80 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete('/api/user/bookmarks/:contentId', isAuthenticated, async (req: any, res) => {
+  app.delete('/api/user/bookmarks/:contentId', requireAuth, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user._id;
       const { contentId } = req.params;
       await storage.removeBookmark(userId, contentId);
       res.json({ message: "Bookmark removed" });
     } catch (error) {
       console.error("Error removing bookmark:", error);
       res.status(500).json({ message: "Failed to remove bookmark" });
+    }
+  });
+
+  // Admin routes
+  app.get('/api/admin/settings', requireAdmin, async (req, res) => {
+    try {
+      const settings = await storage.getAdminSettings();
+      res.json(settings);
+    } catch (error) {
+      console.error("Error fetching admin settings:", error);
+      res.status(500).json({ message: "Failed to fetch admin settings" });
+    }
+  });
+
+  app.put('/api/admin/settings', requireAdmin, async (req, res) => {
+    try {
+      const settings = await storage.updateAdminSettings(req.body);
+      res.json(settings);
+    } catch (error) {
+      console.error("Error updating admin settings:", error);
+      res.status(500).json({ message: "Failed to update admin settings" });
+    }
+  });
+
+  app.post('/api/admin/teams', requireAdmin, async (req, res) => {
+    try {
+      const validatedData = insertTeamSchema.parse(req.body);
+      const team = await storage.createTeam(validatedData);
+      res.json(team);
+    } catch (error) {
+      console.error("Error creating team:", error);
+      res.status(500).json({ message: "Failed to create team" });
+    }
+  });
+
+  app.post('/api/admin/matches', requireAdmin, async (req, res) => {
+    try {
+      const validatedData = insertMatchSchema.parse(req.body);
+      const match = await storage.createMatch(validatedData);
+      res.json(match);
+    } catch (error) {
+      console.error("Error creating match:", error);
+      res.status(500).json({ message: "Failed to create match" });
+    }
+  });
+
+  app.post('/api/admin/news', requireAdmin, async (req, res) => {
+    try {
+      const validatedData = insertNewsArticleSchema.parse(req.body);
+      const article = await storage.createNewsArticle(validatedData);
+      res.json(article);
+    } catch (error) {
+      console.error("Error creating news article:", error);
+      res.status(500).json({ message: "Failed to create news article" });
+    }
+  });
+
+  app.post('/api/admin/videos', requireAdmin, async (req, res) => {
+    try {
+      const validatedData = insertVideoContentSchema.parse(req.body);
+      const video = await storage.createVideoContent(validatedData);
+      res.json(video);
+    } catch (error) {
+      console.error("Error creating video content:", error);
+      res.status(500).json({ message: "Failed to create video content" });
     }
   });
 
